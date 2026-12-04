@@ -16,7 +16,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-BUILD = 5
+BUILD = 12
 DATE = "2026.12.04"     # set when a build is made; shown on boot screen and in .mra
 
 # ---- tuning -------------------------------------------------------------
@@ -28,7 +28,11 @@ CHAIN_R = 10     # each cancelled bullet cancels others within this many pixels
 STAR = 0x20      # item type the game's own cancel spawns
 SHOT_PAD = 4    # pixels added around a hyper shot's own hit size
 SHOT_METER = 8   # hyper gauge gained per shot-cancelled bullet (full = 2399)
-VOLLEY_SPEED = 8 # in hyper every enemy bullet is tripled; speed step between copies
+VOLLEY_SPEED = 8    # in hyper each shot is tripled; speed step between copies
+HIT_HI = (0x81F900, 0x81F902)   # fifth digit of each hit counter
+STREAM_PERIOD = 8   # frames between repeats in hyper (4, 8, 16 or 32)
+STREAM_SLOTS = 48   # remembered bullet spawns
+STREAM_RAM = 0x81F000   # unused work RAM for the repeat table
 
 # ---- identity -----------------------------------------------------------
 HERE = Path(__file__).resolve().parent
@@ -160,7 +164,9 @@ def make_patches():
         bar = routine([H("33f9") + t + L(p["bar"]), H("4e75")], f"{n}P gauge follows timer")
         down = routine([
             H("3c39") + t, ("br", 0x66, "out"),
-            H("4a79") + L(p["cnt"]), ("br", 0x67, "load"),
+            H("4a79") + L(p["cnt"]), ("br", 0x66, "go"),
+            H("4a79") + L(HIT_HI[n - 1]), ("br", 0x67, "load"),
+            ("label", "go"),
             H("5239") + div, H("0c39") + W(STEP) + div, ("br", 0x65, "load"),
             H("4239") + div,
             H("48e7e000"), H("7201"), H("7400"), H("3039") + L(p["cnt"]),
@@ -168,6 +174,7 @@ def make_patches():
             H("33c0") + L(p["cnt"]), H("33c0") + L(p["num"]),
             H("33fc00f0") + L(p["show"]),
             H("4a40"), ("br", 0x66, "pop"),
+            H("4a79") + L(HIT_HI[n - 1]), ("br", 0x66, "pop"),
             H("33fc0001") + L(p["show"]),
             ("label", "pop"), H("4cdf0007"),
             ("label", "load"), H("3c39") + t,
@@ -178,7 +185,7 @@ def make_patches():
         put(p["clr"], H("4279") + L(p["cnt"]), H("4e71") * 3, f"{n}P keep count on new chain")
 
     # second hit of a new chain: only force count = 1 if it is 0
-    cur = 0x12AF40
+    cur = 0x12D600
     for p in players:
         cnt = L(p["cnt"])
         stub = routine([H("4a79") + cnt + H("6608") + H("33fc0001") + cnt + H("4e75")],
@@ -214,11 +221,18 @@ def make_patches():
     assert cur <= 0x12B100
 
     # --- boss fights: drop the hyper item instead of auto-stocking it -------
+    # --- boss fights: hyper items behave as they do elsewhere ---------------
+    # outside a hyper, drop the item instead of stocking it
     for n, site in ((1, 0x1859FE), (2, 0x185A9E)):
         put(site, H("6710"), H("6010"), f"{n}P hyper item drops during bosses")
+    # the hypers held during a hyper are released when it ends, but not while the
+    # boss flag is set; release them there too
+    for n, site in ((1, 0x18590C), (2, 0x18596E)):
+        put(site, H("671a"), H("601a"), f"{n}P held hypers drop during bosses")
 
     # --- hyper: rapid-fire shots cancel bullets -----------------------------
     cur = 0x1304B0
+    cancels = []
     for p, shots, flag, best, meter, full in (
             (players[0], 0x8104E6, 0x81B3E2, 0x81B3D6, 0x81B3EE, 0x1859D4),
             (players[1], 0x810BA6, 0x81B3E4, 0x81B3D8, 0x81B3F0, 0x185A74)):
@@ -279,36 +293,242 @@ def make_patches():
         br("51cf", "bullet")
         op("4cdf7fff")
         labels["done"] = len(code)
-        # carry on into the count-down routine that this hook replaces
-        down_call = next(n for a, o, n, w in out if a == p["load"])
-        code.extend(H("4ef9") + down_call[2:])
+        code.extend(H("4e75"))
         for at, name in fixups:
             code[at:at + 2] = W(labels[name] - at)
         entry = cur
         blank(entry, bytes(code), f"{p['n']}P hyper shot cancel")
         cur += len(code)
-        index = next(i for i, item in enumerate(out) if item[0] == p["load"])
-        out[index] = (p["load"], out[index][1], jsr(entry), out[index][3])
+        cancels.append(entry)
 
-    # --- hyper: every enemy bullet comes out as three -----------------------
-    cur = 0x130800
-    for entry in (0x17FD16, 0x17FFBE):
-        displaced = H("48e701c03e3900813034")
-        step = L(VOLLEY_SPEED << 16)                   # speed = high word of d0
-        again = H("4cd77fff")                          # reload registers, keep saved copy
-        # bsr targets run the original routine; its rts returns here
-        head = H("4a79") + L(0x81B3E2) + bytes([0x66, 0x08]) + H("4a79") + L(0x81B3E4)
-        one = H("0680") + step                         # addi.l #step,d0
-        extra = (H("48e7fffe") + one + H("6100") + W(0) + again +
-                 H("0680") + L((2 * VOLLEY_SPEED) << 16) + H("6100") + W(0) + H("4cdf7fff"))
-        real = displaced + H("4ef9") + L(entry + len(displaced))
-        extra = bytearray(extra)
-        for at in [i for i in range(0, len(extra), 2) if extra[i:i + 2] == H("6100")]:
-            extra[at + 2:at + 4] = W(len(extra) - (at + 2))
-        code = head + bytes([0x67, len(extra)]) + bytes(extra) + real
-        blank(cur, code, f"hyper: triple bullets {entry:06x}")
-        put(entry, displaced, H("4ef9") + L(cur) + H("4e71") * 2, "hyper: hook bullet spawn")
+    # Run both from the shot update loop. The combo routine used before is
+    # skipped in boss fights.
+    blank(cur, jsr(cancels[0]) + jsr(cancels[1]) + jsr(0x130800) + jsr(0x12D280) + H("4df9") + L(0x8104E6) + H("4e75"),
+          "hyper shot cancel dispatch")
+    put(0x152C7A, H("4df9") + L(0x8104E6), jsr(cur), "shot loop hook")
+
+    # --- hyper: enemies repeat their last volley without pause --------------
+    # Slot: +0 shooter, +4 frame, +6 shooter word 0, +8 d0-d6/a4-a5
+    # (d2 holds the offset from the shooter), +$2C which spawn routine.
+    code, labels, fixups = bytearray(), {}, []
+
+    def op(h):
+        code.extend(H(h.replace(" ", "")))
+
+    def br(opcode, name):
+        op(opcode)
+        fixups.append((len(code), name))
+        code.extend(bytes(2))
+
+    def label(name):
+        labels[name] = len(code)
+
+    def at(opcode, addr):
+        op(opcode)
+        code.extend(L(addr))
+
+    SPAWNS = (0x17FD16, 0x17FFBE)
+    FRAME, FLAG, TABLE = STREAM_RAM, STREAM_RAM + 2, STREAM_RAM + 0x10
+    SIZE, LAST = 0x2E, STREAM_SLOTS - 1
+    base = 0x130800
+
+    # once per frame
+    label("tick")
+    at("4a79", 0x81B3E2); br("6600", "on")
+    at("4a79", 0x81B3E4); br("6600", "on")
+    at("4279", FLAG)
+    op("2f08 2f07")                                # push a0, d7
+    at("41f9", TABLE)
+    op("3e3c"); code.extend(W(LAST))
+    label("wipe")
+    op("4290 41e8"); code.extend(W(SIZE))
+    br("51cf", "wipe")
+    op("2e1f 205f 4e75")
+    label("on")
+    op("48e7 fffe")
+    at("5279", FRAME)
+    at("33fc 0001", FLAG)
+    at("47f9", TABLE)
+    op("3e3c"); code.extend(W(LAST))
+    label("slot")
+    op("2013"); br("6700", "next")                 # empty
+    op("2c40 3016 b06b 0006"); br("6600", "drop")  # shooter gone
+    op("4a6e 0018"); br("6b00", "drop")            # shooter destroyed
+    at("3039", FRAME)
+    op("906b 0004 0240"); code.extend(W(STREAM_PERIOD - 1))
+    br("6600", "next")
+    op("48e7 0110")                                # save d7/a3
+    op("4ceb 307f 0008")                           # d0-d6/a4-a5
+    op("4842 d46e 0002 4842 d46e 0004")            # d2 += shooter position
+    op("4a6b 002c"); br("6600", "second")
+    code.extend(jsr(SPAWNS[0])); br("6000", "fired")
+    label("second")
+    code.extend(jsr(SPAWNS[1]))
+    label("fired")
+    op("4cdf 0880")
+    label("next")
+    op("47eb"); code.extend(W(SIZE))
+    br("51cf", "slot")
+    at("4279", FLAG)
+    op("4cdf 7fff 4e75")
+    label("drop")
+    op("4293"); br("6000", "next")
+
+    # remember a shot: a6 = shooter, a0 free for use, type in d7 slot
+    for kind, entry in enumerate(SPAWNS):
+        label(f"hook{kind}")
+        at("4a79", 0x81B3E2); br("6600", f"active{kind}")
+        at("4a79", 0x81B3E4); br("6700", f"orig{kind}")
+        label(f"active{kind}")
+        at("4a79", FLAG); br("6600", f"triple{kind}")  # our own repeat
+        # extra bullets the spawn routine makes for itself are not remembered
+        at("0c97", 0x17FEB0); br("6500", f"rec{kind}")
+        at("0c97", 0x17FF48); br("6300", f"triple{kind}")
+        label(f"rec{kind}")
+        op("48e7 0380")                            # save d6-d7/a0
+        at("bdfc", 0x810000); br("6500", f"out{kind}")
+        at("bdfc", 0x817D30); br("6400", f"out{kind}")
+        at("3c39", FRAME)
+        at("41f9", TABLE)
+        op("3e3c"); code.extend(W(LAST))
+        label(f"old{kind}")                        # forget its earlier volley
+        op("bdd0"); br("6600", f"keep{kind}")
+        op("bc68 0004"); br("6700", f"keep{kind}")
+        op("4290")
+        label(f"keep{kind}")
+        op("41e8"); code.extend(W(SIZE))
+        br("51cf", f"old{kind}")
+        at("41f9", TABLE)
+        op("3e3c"); code.extend(W(LAST))
+        label(f"free{kind}")
+        op("4a90"); br("6700", f"take{kind}")
+        op("41e8"); code.extend(W(SIZE))
+        br("51cf", f"free{kind}")
+        br("6000", f"out{kind}")                   # table full
+        label(f"take{kind}")
+        op("208e 3146 0004 3156 0006")
+        op("317c"); code.extend(W(kind)); op("002c")
+        op("4cd7 00c0")                            # original d6-d7
+        op("48e8 307f 0008")
+        op("3e2e 0002 9f68 0010 3e2e 0004 9f68 0012")
+        label(f"out{kind}")
+        op("4cdf 01c0")
+        # in hyper, two extra copies first, each at a higher speed
+        label(f"triple{kind}")
+        op("48e7 fffe")
+        at("0680", VOLLEY_SPEED << 16)             # speed = high word of d0
+        br("6100", f"orig{kind}")
+        op("4cd7 7fff")
+        at("0680", (2 * VOLLEY_SPEED) << 16)
+        br("6100", f"orig{kind}")
+        op("4cdf 7fff")
+        label(f"orig{kind}")
+        code.extend(H("48e701c03e3900813034") + H("4ef9") + L(entry + 10))
+
+    for where, name in fixups:
+        code[where:where + 2] = W(labels[name] - where)
+    assert base + len(code) <= 0x130C6D
+    blank(base, bytes(code), "hyper: repeat enemy volleys")
+    for kind, entry in enumerate(SPAWNS):
+        put(entry, H("48e701c03e3900813034"),
+            H("4ef9") + L(base + labels[f"hook{kind}"]) + H("4e71") * 2,
+            "hyper: hook bullet spawn")
+
+    # --- stage tally: item counts up to 9999, full bonus ---------------------
+    for a in (0x17E29C, 0x17E6CA, 0x17E78E, 0x17E84E, 0x17E936, 0x17EA1E, 0x17EAFA,
+              0x17EC12, 0x17ED2E, 0x17EE4A, 0x17EF66, 0x17F07E, 0x17F19A, 0x17F2B6):
+        put(a, H("0c5003e8"), H("0c502710"), "item count limit test")
+        put(a + 6, H("30bc03e7"), H("30bc270f"), "item count limit 9999")
+    # the tally counts in 16 bits, so one unit is now worth ten old ones
+    for a, old, value in ((0x18BEC8, 10, 1), (0x18BEE2, 20, 2),
+                          (0x18BF1A, 10, 1), (0x18BF34, 20, 2)):
+        put(a, H("cafc") + W(old), H("cafc") + W(value), "tally bonus units")
+
+    cur = 0x130B00
+
+    def stub(code, what):
+        nonlocal cur
+        at = cur
+        blank(at, code, what)
         cur += len(code)
+        return at
+
+    step = stub(H("203c00000100" "3e3c0001" "4e75"), "tally: award one new unit")
+    for a, field in ((0x18BF9C, "001a"), (0x18BFD8, "001e"),
+                     (0x18C048, "0024"), (0x18C084, "0028")):
+        put(a, H("5b6e" + field), H("536e" + field), "tally: count down by one")
+        put(a + 4, H("70503e3c0001"), jsr(step), "tally: award per step")
+    # button held down: award everything left at once
+    for a, first, second, back in ((0x18BF88, "001a", "001e", H("604a")),
+                                   (0x18C034, "0024", "0028", H("604a"))):
+        skip = stub(H("e188" "426e" + first + "426e" + second + "3e3c0001" "4e75"),
+                    "tally: award the rest")
+        put(a, H("e988" "426e" + first + "426e" + second) + back,
+            jsr(skip) + H("6052" "4e71" "4e71"), "tally: skip the count")
+
+    draw = jsr(0x13DE72)
+    zero = stub(draw + H("04410200") + draw + H("4e75"), "tally: extra zero")
+    for a in (0x18C57C, 0x18C690, 0x18C7C8, 0x18C8DC):
+        put(a, draw, jsr(zero), "tally: bonus gets one more zero")
+    tail = (H("3407" "0242000f" "d442" "d442" "24312000" "04410200") + draw)
+    digit = stub(draw + H("e84f" "67") + bytes([len(tail)]) + tail + H("4e75"),
+                 "tally: fourth count digit")
+    for a in (0x18C546, 0x18C65A, 0x18C792, 0x18C8A6):
+        put(a, draw, jsr(digit), "tally: draw four count digits")
+    assert cur <= 0x130C6D
+
+    # --- hit counter: a fifth digit, up to 99999 -----------------------------
+    cur = 0x12D280
+    watch = []
+    for i, (cnt, timer) in enumerate(((0x81B37E, 0x81B364), (0x81B3A8, 0x81B38E))):
+        hi, prev = L(HIT_HI[i]), L(HIT_HI[i] + 8)
+        c, t = L(cnt), L(timer)
+        watch.append([
+            H("3039") + c, H("3239") + prev, H("33c0") + prev,
+            H("0c419000"), ("br", 0x65, "notup"), H("0c401000"), ("br", 0x64, "notup"),
+            H("4a40"), ("br", 0x66, "up"), H("4a79") + t, ("br", 0x67, "reset"),
+            ("label", "up"), H("0c790009") + hi, ("br", 0x65, "inc"),
+            H("33fc9999") + c, H("33fc9999") + prev, ("br", 0x60, "done"),
+            ("label", "inc"), H("5279") + hi, ("br", 0x60, "done"),
+            ("label", "notup"), H("0c409000"), ("br", 0x65, "nodown"),
+            H("0c411000"), ("br", 0x64, "nodown"),
+            H("4a79") + hi, ("br", 0x67, "done"), H("5379") + hi, ("br", 0x60, "done"),
+            ("label", "nodown"), H("4a40"), ("br", 0x66, "done"),
+            H("4a79") + t, ("br", 0x66, "done"), H("0c410001"), ("br", 0x63, "done"),
+            ("label", "reset"), H("4279") + hi,
+            ("label", "done"), H("4e75")])
+    one = routine(watch[0], "1P fifth hit digit")
+    two = routine(watch[1], "2P fifth hit digit")
+    assert one == 0x12D280
+    # the dispatcher calls the first address, so run both from a small entry
+    entry = routine([H("48e7c000"), jsr(one), jsr(two), H("4cdf0003"), H("4e75")],
+                    "fifth digit entry")
+    out[:] = [(a, o, n.replace(jsr(0x12D280), jsr(entry)) if w == "hyper shot cancel dispatch" else n, w)
+              for a, o, n, w in out]
+
+    # on-screen counter: 1P moves right to make room, 2P has room on the left
+    for i, (site, row, shift) in enumerate(((0x182A7E, 7, True), (0x182C1C, 8, False))):
+        hi, d4 = L(HIT_HI[i]), H("383c") + W(row)
+        digit = [H("48417200") if False else H("4841323c4fc04841"), H("363c0610"),
+                 H("2a3c001c9778"), H("4a7900803902"), ("br", 0x66, "font"),
+                 H("2a3c001c9980"), ("label", "font"),
+                 d4, H("7400"), H("3439") + hi, H("d442"),
+                 H("41f900183aee"), H("34302000"), H("d485"), H("4ef90013fa68")]
+        move = [H("06410480")] if shift else []
+        left = [] if shift else [H("04410480")]
+        draw = routine([d4, H("4a79") + hi, ("br", 0x66, "big"), H("4ef900183a28"),
+                        ("label", "big"), H("48e7c000")] + move +
+                       [H("008680000000"), jsr(0x183A28), H("4cdf0003")] + left + digit,
+                       f"{i + 1}P draw fifth digit")
+        old = d4 + H("6100") + W(0x183A28 - (site + 6))
+        put(site, old, jsr(draw) + H("4e71"), f"{i + 1}P counter draw hook")
+
+    # item values use the count: hold them at 9999 past that
+    for i, (site, cnt) in enumerate(((0x17E410, 0x81B37E), (0x17E38A, 0x81B3A8))):
+        capped = routine([H("3a39") + L(cnt), H("4a79") + L(HIT_HI[i]), ("br", 0x67, "r"),
+                          H("3a3c9999"), ("label", "r"), H("4a45"), H("4e75")],
+                         f"{i + 1}P item count cap")
+        put(site, H("3a39") + L(cnt), jsr(capped), f"{i + 1}P item count hook")
 
     # --- chain bullet cancel on enemy destruction ---------------------------
     CODE = 0x12B100

@@ -6,7 +6,50 @@ This file is **append-only**. Never rewrite or reorder past entries — add new 
 
 > **Path convention:** all paths below are repo-relative, written `[repo]\...`. Never substitute a drive letter or absolute machine path. See [Path Conventions](dev_notes.md#path-conventions-repo-relative-paths-only).
 
-## Build 5 — 2026-12-04 (not yet committed)
+## Build 12 — 2026-12-04
+
+- **Fifth hit digit** in `81F900`/`81F902` (previous count at `81F908`/`81F90A`). A per-frame watcher in the shot loop dispatcher carries, borrows and clears it; the count-down may now borrow through 0000. Code at `12D280`; the resume stubs moved to `12D600`.
+- Big counter draws a fifth digit (1P moves right one place). Item values that use the count are held at 9999 past that.
+- **Gotcha:** a blanket replace of the dispatcher call also rewrote the new routine into calling itself, which crashed on the first hit.
+- **Tested in MAME** (1P): 9980 to 11396, display, and 10000 to 9999 count-down. **Not tested:** player 2, 99999 clamp, stage change above 9999, MiSTer.
+- **Remaining:** Build 13 MAX, Build 14 result screens and rankings.
+
+## Build 11 — 2026-12-04
+
+- **Counts to 9999.** Counters `817D28`-`817D2E`: limit patched at 14 sites.
+- **Tally maths.** Bonus values are 16-bit, so one unit is now ten old units (`18BEC8`.. `18BF34`), counted down by one with award `$100`; extra zero and fourth count digit drawn from stubs at `130B00`.
+- **Gotcha:** the award is a BCD long, so `d0` needs `move.l`; a `move.w` left junk in the high word and maxed the score.
+- Without a button press the countdown takes one frame per item on the top row and two on the bottom.
+- **Tested in MAME** at the stage 1 tally with counts forced to 9999 (skip) and 300 (countdown): score gain exact. Player 2 and MiSTer not tested.
+
+## Build 10 — 2026-12-04
+
+- Build 5 tripling restored inside the Build 9 spawn wrapper (`VOLLEY_SPEED`), so real and repeated shots both come out as three. Checked briefly in MAME; bosses, later stages, player 2 and MiSTer not tested.
+
+## Build 9 — 2026-12-04
+
+- **Never-ending bullets in hyper.** Replaces Build 5's tripling. Both bullet creation routines record each shooter's last volley (`a6`, `d0-d6`, `a4-a5`, offset from the shooter) in 48 slots at `81F000`-`81F8B0`; the shot loop dispatcher replays each every `STREAM_PERIOD` frames while the shooter is alive. Slots are cleared outside hyper. Code at `130800`.
+- **RAM choice.** `81DDD2`-`81FE76` stayed zero through about 10 minutes of MAME attract and early play. Later stages and bosses were not checked.
+- **Tested in MAME:** bullet spawns rise during hyper, slots empty when it ends, no crash. **Not tested:** bosses, later stages, player 2, MiSTer, real slowdown.
+
+## Build 8 — 2026-12-04
+
+- **Real cause of missing boss drops.** Hypers earned during a hyper are held (`81B484`) and released as items by `185906`/`185968` when it ends. With the boss flag `81B488` set, that routine returned without releasing. `18590C`/`18596E` now always release.
+- **Build 7's two changes are removed** (`185A00`/`185AA0` and `17D84E`/`17DB52`); they were aimed at the wrong place. Build 4's patch stays.
+- **Tested in MAME** with the boss flag forced: Build 6 ends the hyper with the item still held; Build 8 drops it. Not tested on a real boss, player 2 or MiSTer.
+
+## Build 7 — 2026-12-04
+
+- **Boss drops during hyper.** Build 4 still auto-stocked the hyper if one was running. With the boss flag set, `185A00`/`185AA0` now branch straight to the item drop.
+- **Items were destroyed during hyper.** The item update (`17D84E`/`17DB52`) turns an on-screen hyper item into a pickup effect while that player's hyper runs; that branch is now skipped. This applies outside boss fights too.
+- **Tested in MAME** with the boss flag forced during hyper: the item drops, stays about 8 s, and picking it up raises `81B400` from 0 to 1. **Not tested:** a real boss, player 2, MiSTer. `81B400` = 5 still blocks drops (original behaviour).
+
+## Build 6 — 2026-12-04
+
+- **Boss fight cancels.** The cancel was hooked into the combo routine, which exits early when `813059` bit 0 or `81DCC2` bit 3 is set; a boss video showed no cancels at all. It now runs from the shot update loop (`152C7A`).
+- **Tested in MAME** by forcing each of those flags during hyper (not a real boss): Build 5 cancels nothing, Build 6 cancels. Which flag a boss sets is not confirmed.
+
+## Build 5 — 2026-12-04 (commit `53e37e6`)
 
 Files: `[repo]\src\patch.py`, `[repo]\patch.py`, `[repo]\index.html`, the `.mra`.
 

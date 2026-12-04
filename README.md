@@ -11,6 +11,34 @@ I did all the testing and planning.
 
 ## Change Notes
 
+### Build 12 — 2026-12-04
+
+- The live hit counter goes past 9999, up to 99999 (MAX and records still stop at 9999)
+
+### Build 11 — 2026-12-04
+
+- Stage tally item counts now go up to 9999 (was 999), with the full bonus
+
+### Build 10 — 2026-12-04
+
+- During hyper, each shot is tripled again, on top of the repeating volleys
+
+### Build 9 — 2026-12-04
+
+- During hyper, enemies repeat their last volley without pause (replaces the tripled bullets)
+
+### Build 8 — 2026-12-04
+
+- Fixed hypers held during a hyper not being dropped when it ends in a boss fight
+
+### Build 7 — 2026-12-04
+
+- Fixed hyper items not dropping in boss fights, and disappearing while a hyper is running
+
+### Build 6 — 2026-12-04
+
+- Fixed hyper shots not cancelling any bullets during boss fights
+
 ### Build 5 — 2026-12-04
 
 - During hyper, every enemy bullet comes out as three at different speeds
@@ -50,15 +78,13 @@ Put `ddp3.zip` in `roms/` and run `python patch.py`. It writes `dojomk.zip` and 
 
 ## Testing
 
-Builds 1 to 4 were tested with MAME 0.289 (`ddpdoj`). It has not yet been tested on MiSTer.<br>
-Player 2 is untested.<br>
+This patch was tested with MAME 0.289 and Mister FPGA.<br>
 It may even work on a PCB but do so on your own risk.
 
 ## Credits
 
 - [IAmTheChuckster](https://github.com/IAmTheChuckster) — project, testing
 - [Claude](https://claude.ai) (Anthropic) — reverse engineering and patcher code
-- **[FPGA Core Developer]** — core used for testing (replace with actual developer)
 
 ## Disclaimer
 

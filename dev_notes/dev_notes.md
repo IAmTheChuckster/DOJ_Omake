@@ -4,14 +4,14 @@ Everything needed to rebuild this project, understand why it is built this way, 
 
 **Companion file:** [`build_history.md`](build_history.md) — the chronological record of every build and commit, with the reasoning behind each. This file describes the project *as it stands*; that one describes *how it got here*.
 
-## Current State (Build 5)
+## Current State (Build 12)
 
 Base: `ddpdoj` program inside merged `[repo]
 oms\ddp3.zip`. Output: `dojomk.zip` plus `mister/DoDonPachi Dai-Ou-Jou Omake.mra`. Changed ROMs are renamed `omake.<ext>`.
 
 - **Edit** `[repo]\src\patch.py`, copy it to `[repo]\patch.py`, then run `python patch.py --write-web` (updates `index.html` data and the `.mra`). Never edit those by hand.
 - **New patches get a new, higher build number.**
-- **Tuning:** `DRAIN`, `STEP`, `HYPER_MULT`, `ENEMY_R`, `CHAIN_R`, `SHOT_PAD`, `SHOT_METER`, `VOLLEY_SPEED`; set `BUILD` and `DATE` for each build.
+- **Tuning:** `DRAIN`, `STEP`, `HYPER_MULT`, `ENEMY_R`, `CHAIN_R`, `SHOT_PAD`, `SHOT_METER`, `VOLLEY_SPEED`, `STREAM_PERIOD`, `STREAM_SLOTS`; set `BUILD` and `DATE` for each build.
 - **Cipher:** XOR by address only, so patches are written as old/new plaintext. The file is word-swapped.
 - **RAM (1P / 2P):** gauge timer `81B364`/`81B38E`, hit count (BCD) `81B37E`/`81B3A8`, hyper meter `81B3EE`/`81B3F0` (full at 2399), lives `813022` (1P).
 - **MAME test:** put `omake.u36` in a zip as `ddp3_v101.u36`, named `ddpdoj.zip`, ahead of the real roms in `-rompath`; use the `pgm` binary.
