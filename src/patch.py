@@ -16,7 +16,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-BUILD = 4
+BUILD = 5
 DATE = "2026.12.04"     # set when a build is made; shown on boot screen and in .mra
 
 # ---- tuning -------------------------------------------------------------
@@ -26,9 +26,9 @@ HYPER_MULT = 3   # hyper gauge fills this many times faster
 ENEMY_R = 24     # destroyed enemy cancels bullets within this many pixels
 CHAIN_R = 10     # each cancelled bullet cancels others within this many pixels
 STAR = 0x20      # item type the game's own cancel spawns
-SHOT_RX = 16     # hyper shot cancel: half-height of a shot's reach, pixels
-SHOT_RY = 10     # hyper shot cancel: half-width, pixels
+SHOT_PAD = 4    # pixels added around a hyper shot's own hit size
 SHOT_METER = 8   # hyper gauge gained per shot-cancelled bullet (full = 2399)
+VOLLEY_SPEED = 8 # in hyper every enemy bullet is tripled; speed step between copies
 
 # ---- identity -----------------------------------------------------------
 HERE = Path(__file__).resolve().parent
@@ -257,9 +257,11 @@ def make_patches():
         labels["shot"] = len(code)
         op("4a15")
         br("6a00", "miss")
-        for off, reach in (("0002", SHOT_RX), ("0004", SHOT_RY)):
-            op("302e" + off + "906d" + off + "ec40")
-            code.extend(H("0640") + W(reach) + H("0c40") + W(2 * reach))
+        # the box is the shot's own size: +$12 along the screen, +$14 across
+        for off, size in (("0002", "0012"), ("0004", "0014")):
+            op("302e" + off + "906d" + off + "322d" + size)
+            code.extend(H("0641") + W(SHOT_PAD * 64))
+            op("d041d241b041")
             br("6200", "miss")
         op("48e70306")                             # save d6-d7/a5-a6
         code.extend(H("70") + bytes([STAR]) + jsr(0x17E1BE))
@@ -287,6 +289,26 @@ def make_patches():
         cur += len(code)
         index = next(i for i, item in enumerate(out) if item[0] == p["load"])
         out[index] = (p["load"], out[index][1], jsr(entry), out[index][3])
+
+    # --- hyper: every enemy bullet comes out as three -----------------------
+    cur = 0x130800
+    for entry in (0x17FD16, 0x17FFBE):
+        displaced = H("48e701c03e3900813034")
+        step = L(VOLLEY_SPEED << 16)                   # speed = high word of d0
+        again = H("4cd77fff")                          # reload registers, keep saved copy
+        # bsr targets run the original routine; its rts returns here
+        head = H("4a79") + L(0x81B3E2) + bytes([0x66, 0x08]) + H("4a79") + L(0x81B3E4)
+        one = H("0680") + step                         # addi.l #step,d0
+        extra = (H("48e7fffe") + one + H("6100") + W(0) + again +
+                 H("0680") + L((2 * VOLLEY_SPEED) << 16) + H("6100") + W(0) + H("4cdf7fff"))
+        real = displaced + H("4ef9") + L(entry + len(displaced))
+        extra = bytearray(extra)
+        for at in [i for i in range(0, len(extra), 2) if extra[i:i + 2] == H("6100")]:
+            extra[at + 2:at + 4] = W(len(extra) - (at + 2))
+        code = head + bytes([0x67, len(extra)]) + bytes(extra) + real
+        blank(cur, code, f"hyper: triple bullets {entry:06x}")
+        put(entry, displaced, H("4ef9") + L(cur) + H("4e71") * 2, "hyper: hook bullet spawn")
+        cur += len(code)
 
     # --- chain bullet cancel on enemy destruction ---------------------------
     CODE = 0x12B100

@@ -1,5 +1,5 @@
 <misterromdescription>
-	<name>DoDonPachi Dai-Ou-Jou Omake (2026.12.04 Build 4)</name>
+	<name>DoDonPachi Dai-Ou-Jou Omake (2026.12.04 Build 5)</name>
 	<setname>dojomk</setname>
 	<rbf>IGSPGM</rbf>
 	<rotation>vertical (ccw)</rotation>
@@ -33,7 +33,7 @@
 
 		<!-- CART PROG (68k, encrypted; decrypted in RTL) -->
 		<part>03 00200000 00100000</part>
-		<part name="omake.u36" crc="f81cbdfc"/>
+		<part name="omake.u36" crc="a803f583"/>
 
 		<!-- CART TILE -->
 		<part>04 00800000 00180000</part>

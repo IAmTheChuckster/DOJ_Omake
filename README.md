@@ -11,6 +11,11 @@ I did all the testing and planning.
 
 ## Change Notes
 
+### Build 5 — 2026-12-04
+
+- During hyper, every enemy bullet comes out as three at different speeds
+- Fixed bullets passing through the big hyper shots: the cancel area now matches each shot's size
+
 ### Build 4 — 2026-12-04
 
 - Hyper items now drop during boss battles instead of going straight into stock

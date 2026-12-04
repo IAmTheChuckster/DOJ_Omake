@@ -6,7 +6,15 @@ This file is **append-only**. Never rewrite or reorder past entries — add new 
 
 > **Path convention:** all paths below are repo-relative, written `[repo]\...`. Never substitute a drive letter or absolute machine path. See [Path Conventions](dev_notes.md#path-conventions-repo-relative-paths-only).
 
-## Why this file exists
+## Build 5 — 2026-12-04 (not yet committed)
+
+Files: `[repo]\src\patch.py`, `[repo]\patch.py`, `[repo]\index.html`, the `.mra`.
+
+- **Tripled bullets in hyper.** Enemy types have no shared fire timer, so the two bullet creation routines (`17FD16`, `17FFBE`) are wrapped to spawn three bullets while either hyper flag is set. The speed is the high word of `d0`. Code at `130800`.
+- **Hyper shot cancel box.** The fixed box (16 x 10 px) was much smaller than the hyper shots, so bullets visibly passed through them (reported in a boss fight). The box now comes from the shot entry (`+12` along, `+14` across) plus `SHOT_PAD`.
+- **Tested in MAME:** both ship types cancel during a real hyper; bullet spawns come in threes during hyper. **Not tested:** an actual boss fight, player 2, MiSTer.
+
+
 
 This repo is a **template** that gets forked into a new project per game. When that happens, the whole `dev_notes/` directory is copied forward. The new project then needs to answer two different questions, and this split keeps each answer in the right place:
 
