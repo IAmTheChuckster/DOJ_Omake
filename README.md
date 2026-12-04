@@ -1,6 +1,6 @@
 # DOJ Omake
 
-A gameplay patch template for <br>
+A gameplay patch for DoDonPachi Dai-Ou-Jou (Japan, 2002.04.05.Master Ver, 68k Label V101)<br>
 This repository holds only source, tools and notes. **No ROM data is included**; you patch your own legally owned dump.
 
 ## About
@@ -11,31 +11,38 @@ I did all the testing and planning.
 
 ## Change Notes
 
-- Initial template: web patcher (`index.html`), MiSTer core definition (`mister/`), and an empty `patch.py` placeholder for the future CLI patcher
-- All game-specific values are placeholders (`[game]`, `[romset]`, etc.) — replace them to start a new project
-- Full build history, commit references, and the new-project checklist are in `dev_notes/` — see `dev_notes/dev_notes.md` and `dev_notes/build_history.md`
+### Build 1 — 2026-12-04
+
+- Boot screen: unofficial-project disclaimer, with a `2026.12.04.BUILD 1` footer
+- Title screen: `SALE BY AMI` is now `NOT FOR SALE`
+- Hit gauge drains 3x slower
+- When the gauge empties the hit count counts down (about 10 per second) and the next kill resumes from there
+- Losing a life resets the hit count
+- Hyper gauge fills 3x faster
+- Program ROM renamed to `omake.u36`
 
 ## Patching the game
 
 ### Web Patcher
 
-Open the **[Web Patcher](https://iamthechuckster.github.io/DOJ_Omake/)** (`index.html`) and drop in your `rom.zip`. It checks the file names and CRCs, builds the patched files automatically, and lets you download just the patched files or a complete `rom.zip` romset. Everything runs in your browser; nothing is uploaded.
+Open the **[Web Patcher](https://iamthechuckster.github.io/DOJ_Omake/)** (`index.html`) and drop in your merged `ddp3.zip`. It checks the CRCs and lets you download `dojomk.zip` and the `.mra`. Everything runs in your browser; nothing is uploaded.
 
 ### With Python
 
-Run `patch.py` for command-line patching. **This file is currently an empty placeholder** — it is intended to produce output identical to the web patcher, but is not implemented yet. The web patcher above is the working path.
+Put `ddp3.zip` in `roms/` and run `python patch.py`. It writes `dojomk.zip` and the `.mra` to `work/`, identical to the web patcher's output.
 
 ## Testing
 
-This template was tested with MAME 0.289 and Mister FPGA<br>
+Build 1 was tested with MAME 0.289 (`ddpdoj`). It has not yet been tested on MiSTer.<br>
+Hyper activation and player 2 are untested.<br>
 It may even work on a PCB but do so on your own risk.
 
 ## Credits
 
 - [IAmTheChuckster](https://github.com/IAmTheChuckster) — project, testing
-- [Claude](https://claude.ai) (Anthropic) — reverse engineering and web patcher code
+- [Claude](https://claude.ai) (Anthropic) — reverse engineering and patcher code
 - **[FPGA Core Developer]** — core used for testing (replace with actual developer)
 
 ## Disclaimer
 
-This repository contains a fan-made patch for research and technical analysis. The repository does not intentionally distribute the original game ROM, executable, or game assets. Users must obtain their own copy of the original game. This project is unofficial and is not affiliated with, endorsed by, or authorized by **[GAME DEVELOPER/PUBLISHER]**. All rights to the original game and its associated intellectual property remain with their respective rights holders. No license to third-party copyrighted material is granted by this repository.
+This repository contains a fan-made patch for research and technical analysis. The repository does not intentionally distribute the original game ROM, executable, or game assets. Users must obtain their own copy of the original game. This project is unofficial and is not affiliated with, endorsed by, or authorized by **CAVE**. All rights to the original game and its associated intellectual property remain with their respective rights holders. No license to third-party copyrighted material is granted by this repository.

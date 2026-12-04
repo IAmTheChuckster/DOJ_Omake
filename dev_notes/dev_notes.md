@@ -1,39 +1,20 @@
-# developer notes — [game]
+# developer notes — DOJ Omake
 
 Everything needed to rebuild this project, understand why it is built this way, and keep it updated. Add to this file whenever a patch, tool or finding changes (see [Keeping these notes updated](#keeping-these-notes-updated)).
 
 **Companion file:** [`build_history.md`](build_history.md) — the chronological record of every build and commit, with the reasoning behind each. This file describes the project *as it stands*; that one describes *how it got here*.
 
-## Current State (Build 0)
+## Current State (Build 1)
 
-**Build 0 = Template State.** The repository ships as a generic, reusable template. All game-specific values are placeholders (`[game]`, `[romset]`, etc.). To create a patcher for a specific game, replace all placeholders with actual data.
+Base: `ddpdoj` program inside merged `[repo]oms\ddp3.zip`. Output: `dojomk.zip` plus `mister/DoDonPachi Dai-Ou-Jou Omake.mra`. Changed ROMs are renamed `omake.<ext>`.
 
-**Provenance:** the template's architecture was distilled from a working CAVE `cv1k` implementation, which proved out the hard parts — program ROM interleaving, EEPROM patching, checksum fill, and MRA embedding. That implementation ships as the worked example in `mister/`. See [`build_history.md`](build_history.md) for the build-by-build record and [Starting a New Project](#starting-a-new-project) for the steps to fork this into a new game.
+- **Edit** `[repo]\src\patch.py`, copy it to `[repo]\patch.py`, then run `python patch.py --write-web` (updates `index.html` data and the `.mra`). Never edit those by hand.
+- **Tuning:** `DRAIN`, `STEP`, `HYPER_MULT`; set `BUILD` and `DATE` for each build.
+- **Cipher:** XOR by address only, so patches are written as old/new plaintext. The file is word-swapped.
+- **RAM (1P / 2P):** gauge timer `81B364`/`81B38E`, hit count (BCD) `81B37E`/`81B3A8`, hyper meter `81B3EE`/`81B3F0` (full at 2399), lives `813022` (1P).
+- **MAME test:** put `omake.u36` in a zip as `ddp3_v101.u36`, named `ddpdoj.zip`, ahead of the real roms in `-rompath`; use the `pgm` binary.
 
-### File Locations & Responsibilities
-
-| File | Location | Role |
-|------|----------|------|
-| `index.html` | Repo root (`[repo]\index.html`) | **Primary patcher (web)** — browser-based UI + patching logic. This is the **main method of patching**. Edit the CONFIGURATION section at top of `<script id="core">` for your game. |
-| `patch.py` | Repo root (`[repo]\patch.py`) | **Secondary patcher (Python CLI)** — supporting CLI implementation. It **must** match `index.html` data/logic exactly (byte-for-byte identical output ZIP): same constants, same patch table, same interleave/checksum logic. **Required** — implemented in `src/` and deployed to repo root; not optional. |
-| `mister/[game].mra` | `[repo]\mister\` | **MiSTer core definition** — authoritative source for metadata, ROM structure, CRCs. `<rom zip="...">` dictates output ZIP filename. Ships holding `example.mra` (the worked example); replace it when starting a new project. |
-| `dev_notes/build_history.md` | `[repo]\dev_notes\` | **Build history** — append-only record of every build: commits, files touched, reasoning, gotchas. Copied forward into each new project. |
-| `dev_notes/dev_notes.md` | `[repo]\dev_notes\` | **These notes** — the current state of the project: structure, data, paths, workflow, findings. |
-| `src/` | Repo root (`[repo]\src\`) | **Patch scripts folder** — holds scripts *you create* when making patches for this project (e.g., CLI patcher implementation, helper tools, patch generation scripts). **Not** for ROM source files — those stay in `roms/` (git-ignored). **Tracked in git** — committed to GitHub so the patch tooling travels with the project. |
-| `.claude/` | Repo root (`[repo]\.claude\`) | **Temporary/work files** — excluded from git via `.gitignore`. Use for scratch files, test outputs, etc. |
-| `work/` | Repo root (`[repo]\work\`) | **Your scratch folder** — excluded from git via `.gitignore`. Use for temp files, test outputs, intermediates. Never place these outside the repo. |
-
-**Critical:** Both patchers (`index.html` + `patch.py`) live in the **repo root** and **must produce byte-for-byte identical output**. Any divergence is a bug. The `.mra` file is the single source of truth for project metadata and output ZIP naming.
-
-**Status:** `index.html` is complete and working — **primary patching path**. `patch.py` is **required** — implemented in `src/patch.py` and deployed to repo root; it must mirror `index.html` exactly (same constants, same patch table, same interleave/checksum logic, same ZIP writer). Both patchers are part of the deliverable.
-
-**Build 1 creates a working web patcher for a specific game.** `index.html`'s CONFIGURATION block is populated from the `.mra` (manually or via tooling). Build 1 is a **passthrough**: the output romset is a byte-for-byte mirror image of the source under a new ZIP name. See [Build 1 — Passthrough Build](#build-1--passthrough-build). `patch.py` implementation can be deferred to a later build.
-
-**Current state is intentionally inconsistent:** `index.html` holds placeholders while `mister/` holds a real filled-in `.mra` (`example.mra`). The `.mra` is kept as the reference example of a complete core definition — it is not the template's active game.
-
-**Next build is Build 1 — a passthrough build.** It reads the source romset ZIP from `[repo]\roms\` and the `.mra` from `[repo]\mister\`, and writes a mirror image of the romset under a new ZIP name taken from the `.mra` `<rom zip="...">` attribute. No bytes are patched. See [Build 1 — Passthrough Build](#build-1--passthrough-build) for the full specification, the acceptance criteria, and the gotchas found in the shipped `index.html` code.
-
-**Path convention:** every location in this file is written repo-relative as `[repo]\...`. Never substitute a drive letter or absolute machine path — see [Path Conventions](#path-conventions-repo-relative-paths-only).
+The sections below are the original template guidance.
 
 ## Starting a New Project
 
