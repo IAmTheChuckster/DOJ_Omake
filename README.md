@@ -11,6 +11,18 @@ I did all the testing and planning.
 
 ## Change Notes
 
+### Build 4 — 2026-12-04
+
+- Hyper items now drop during boss battles instead of going straight into stock
+
+### Build 3 — 2026-12-04
+
+- During hyper, rapid-fire shots (not the laser) turn enemy bullets into stars; each gives +1 hit and fills the hyper gauge a little
+
+### Build 2 — 2026-12-04
+
+- Bullet cancels: a destroyed enemy turns bullets within 24 px into stars, and each cancelled bullet also cancels bullets within 10 px
+
 ### Build 1 — 2026-12-04
 
 - Boot screen: unofficial-project disclaimer, with a `2026.12.04.BUILD 1` footer
@@ -33,8 +45,8 @@ Put `ddp3.zip` in `roms/` and run `python patch.py`. It writes `dojomk.zip` and 
 
 ## Testing
 
-Build 1 was tested with MAME 0.289 (`ddpdoj`). It has not yet been tested on MiSTer.<br>
-Hyper activation and player 2 are untested.<br>
+Builds 1 to 4 were tested with MAME 0.289 (`ddpdoj`). It has not yet been tested on MiSTer.<br>
+Player 2 is untested.<br>
 It may even work on a PCB but do so on your own risk.
 
 ## Credits

@@ -55,6 +55,44 @@ Rules:
 
 ---
 
+## Build 4 — 2026-12-04
+
+**Commits:** the commit titled "Builds 2-4: bullet cancels and hyper changes".
+
+**What changed:** `patch.py` branch at `0x1859FE` (2P `0x185A9E`) from `beq` to `bra`; `omake.u36` CRC `f81cbdfc`.
+
+**Why:** while `0x81B488` is set (taken to be the boss flag) a full gauge was stocked directly with no item. The original direct award also appears to trigger a bullet cancel (`0x81B1B4`), which no longer happens outside hyper.
+
+**Tested:** only by forcing the flag in stage 1; no real boss, player 2 or MiSTer.
+
+---
+
+## Build 3 — 2026-12-04
+
+**Commits:** the commit titled "Builds 2-4: bullet cancels and hyper changes".
+
+**What changed:** `patch.py` (hyper shot cancel; `SHOT_RX`, `SHOT_RY`, `SHOT_METER`), regenerated `index.html` and `.mra` (`omake.u36` CRC `0b38b3c0`).
+
+**How it works:** wraps the per-frame count-down hook; while `0x81B3E2` (2P `0x81B3E4`) is set, tests live bullets against the shot table `0x8104E6` (2P `0x810BA6`, 36 entries of 0x30). Code at `0x1304B0`. The laser does not use that table.
+
+**Gotchas:** the blank run holding `0x12AC00` code ends at about `0x12B1E9`; check that any new area is all zeros in the decrypted program. A real hyper can be tested by setting `0x81B3EE` near 2399, collecting the item and pressing bomb.
+
+**Untested:** slowdown in dense patterns, player 2, MiSTer.
+
+---
+
+## Build 2 — 2026-12-04
+
+**Commits:** the commit titled "Builds 2-4: bullet cancels and hyper changes".
+
+**What changed:** `patch.py` (chain bullet cancel, `ENEMY_R`, `CHAIN_R`, `STAR`), regenerated `index.html` and `.mra` (`omake.u36` CRC `a35059d9`).
+
+**How it works:** hooks the scoring routine `0x1845CC`; a kill is `d1` bit 4 with enemy health `A6+0x18` < 0. Bullet table `0x817D30`, 210 entries of 0x40 bytes (live = top bit; position at +2, +4, in 1/64 px). Stars via the game's `0x17E1BE`. Pending positions are kept on the stack. Code at `0x12B100`.
+
+**Untested:** long chains and slowdown, sideways scrolling, bosses, multi-part enemies, scoring side effects, player 2, MiSTer.
+
+---
+
 ## Build 1 — 2026-12-04
 
 **Commits:** the commit titled "Build 1: DOJ Omake patch and patchers".

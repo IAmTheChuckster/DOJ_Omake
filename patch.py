@@ -16,13 +16,19 @@ import zipfile
 import zlib
 from pathlib import Path
 
-BUILD = 1
+BUILD = 4
 DATE = "2026.12.04"     # set when a build is made; shown on boot screen and in .mra
 
 # ---- tuning -------------------------------------------------------------
 DRAIN = 3        # hit gauge drains this many times slower
 STEP = 6         # empty gauge: lose 1 hit every STEP frames
 HYPER_MULT = 3   # hyper gauge fills this many times faster
+ENEMY_R = 24     # destroyed enemy cancels bullets within this many pixels
+CHAIN_R = 10     # each cancelled bullet cancels others within this many pixels
+STAR = 0x20      # item type the game's own cancel spawns
+SHOT_RX = 16     # hyper shot cancel: half-height of a shot's reach, pixels
+SHOT_RY = 10     # hyper shot cancel: half-width, pixels
+SHOT_METER = 8   # hyper gauge gained per shot-cancelled bullet (full = 2399)
 
 # ---- identity -----------------------------------------------------------
 HERE = Path(__file__).resolve().parent
@@ -60,7 +66,7 @@ def L(value):
 
 
 def W(value):
-    return struct.pack(">H", value)
+    return struct.pack(">H", value & 0xFFFF)
 
 
 def make_patches():
@@ -206,6 +212,136 @@ def make_patches():
         put(lump, H("06790258") + L(meter), H("0679") + W(600 * HYPER_MULT) + L(meter),
             "hyper: fixed bonus")
     assert cur <= 0x12B100
+
+    # --- boss fights: drop the hyper item instead of auto-stocking it -------
+    for n, site in ((1, 0x1859FE), (2, 0x185A9E)):
+        put(site, H("6710"), H("6010"), f"{n}P hyper item drops during bosses")
+
+    # --- hyper: rapid-fire shots cancel bullets -----------------------------
+    cur = 0x1304B0
+    for p, shots, flag, best, meter, full in (
+            (players[0], 0x8104E6, 0x81B3E2, 0x81B3D6, 0x81B3EE, 0x1859D4),
+            (players[1], 0x810BA6, 0x81B3E4, 0x81B3D8, 0x81B3F0, 0x185A74)):
+        cnt = L(p["cnt"])
+        # +1 hit (BCD), keep the chain alive, add to the hyper gauge
+        award = routine([
+            H("7201 7400 3039") + cnt + H("023c00ef c101 e058 c102 e058"),
+            H("33c0") + cnt, H("33c0") + L(p["num"]),
+            H("b079") + L(best), ("br", 0x63, "kept"), H("33c0") + L(best),
+            ("label", "kept"),
+            H("33f9") + L(0x81B356) + L(p["t"]), H("33f9") + L(0x81B356) + L(p["bar"]),
+            H("33fc00f0") + L(p["show"]),
+            H("0679") + W(SHOT_METER) + L(meter), jsr(full), H("4e75")],
+            f"{p['n']}P shot cancel reward")
+
+        code, labels, fixups = bytearray(), {}, []
+
+        def op(h):
+            code.extend(H(h))
+
+        def br(opcode, name):          # 16-bit displacement branch
+            op(opcode)
+            fixups.append((len(code), name))
+            code.extend(bytes(2))
+
+        code.extend(H("4a79") + L(flag))           # only while in hyper
+        br("6700", "done")
+        op("48e7fffe")
+        code.extend(H("4df9") + L(0x817D30))       # a6 = enemy bullets
+        op("3e3c00d1")
+        labels["bullet"] = len(code)
+        op("4a16")
+        br("6a00", "next")
+        code.extend(H("4bf9") + L(shots))          # a5 = this player's shots
+        op("7c23")
+        labels["shot"] = len(code)
+        op("4a15")
+        br("6a00", "miss")
+        for off, reach in (("0002", SHOT_RX), ("0004", SHOT_RY)):
+            op("302e" + off + "906d" + off + "ec40")
+            code.extend(H("0640") + W(reach) + H("0c40") + W(2 * reach))
+            br("6200", "miss")
+        op("48e70306")                             # save d6-d7/a5-a6
+        code.extend(H("70") + bytes([STAR]) + jsr(0x17E1BE))
+        op("4cdf60c0")
+        op("42563d7cffff0002")                     # remove bullet
+        op("48e70306")
+        code.extend(jsr(award))
+        op("4cdf60c0")
+        br("6000", "next")
+        labels["miss"] = len(code)
+        op("4bed0030")
+        br("51ce", "shot")
+        labels["next"] = len(code)
+        op("4dee0040")
+        br("51cf", "bullet")
+        op("4cdf7fff")
+        labels["done"] = len(code)
+        # carry on into the count-down routine that this hook replaces
+        down_call = next(n for a, o, n, w in out if a == p["load"])
+        code.extend(H("4ef9") + down_call[2:])
+        for at, name in fixups:
+            code[at:at + 2] = W(labels[name] - at)
+        entry = cur
+        blank(entry, bytes(code), f"{p['n']}P hyper shot cancel")
+        cur += len(code)
+        index = next(i for i, item in enumerate(out) if item[0] == p["load"])
+        out[index] = (p["load"], out[index][1], jsr(entry), out[index][3])
+
+    # --- chain bullet cancel on enemy destruction ---------------------------
+    CODE = 0x12B100
+    code, labels, fixups = bytearray(), {}, []
+
+
+    def op(h):
+        code.extend(H(h.replace(' ', '')))
+
+
+    def br(opcode, name):          # 16-bit displacement branch
+        op(opcode)
+        fixups.append((len(code), name))
+        code.extend(b'\0\0')
+
+
+    def label(name):
+        labels[name] = len(code)
+
+
+    op('0801 0004'); br('6700', 'done')            # only real kills (d1 bit 4)
+    op('4a6e 0018'); br('6a00', 'done')            # enemy health must be < 0
+    op('48e7 fffe')
+    op('302e 0002 322e 0004 3f00 3f01')            # push enemy position
+    op('7a01')                                     # d5 = positions waiting
+    code.extend(H('2c3c') + L(ENEMY_R ** 2))       # d6 = radius squared
+    label('next_pos')
+    op('381f 361f 5345')                           # pop position (d3, d4)
+    code.extend(H('4df9') + L(0x817D30))
+    op('3e3c 00d1')
+    label('scan')
+    op('4a16'); br('6a00', 'skip')                 # bullet not live
+    op('302e 0002 9043 ec40')                      # dx in pixels
+    op('322e 0004 9244 ec41')                      # dy in pixels
+    for reg in ('3400', '3401'):                   # quick box test
+        op(reg)
+        code.extend(H('0642') + W(ENEMY_R) + H('0c42') + W(2 * ENEMY_R))
+        br('6200', 'skip')
+    op('c1c0 c3c1 d081 b086'); br('6200', 'skip')  # dx^2 + dy^2 > r^2
+    op('3f2e 0002 3f2e 0004 5245')                 # queue this bullet's position
+    op('48e7 1f02')
+    code.extend(H('70') + bytes([STAR]) + H('4eb9') + L(0x17E1BE))
+    op('4cdf 40f8')
+    op('4256 3d7c ffff 0002')                      # remove bullet
+    label('skip')
+    op('4dee 0040'); br('51cf', 'scan')
+    code.extend(H('2c3c') + L(CHAIN_R ** 2))
+    op('4a45'); br('6600', 'next_pos')
+    op('4cdf 7fff')
+    label('done')
+    code.extend(H('3439') + L(0x812FFC) + H('4e75'))
+    for at, name in fixups:
+        code[at:at + 2] = W(labels[name] - at)
+    blank(CODE, bytes(code), "bullet cancel routine")
+    put(0x1845CC, H("3439") + L(0x812FFC), jsr(CODE), "bullet cancel: hook scoring")
     return out
 
 
