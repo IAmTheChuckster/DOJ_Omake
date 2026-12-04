@@ -11,6 +11,9 @@ I did all the testing and planning.
 
 ## Change Notes
 
+- Hidden bees appear already uncovered; no laser needed
+- An extend every 10,000,000 points, with up to 5 lives in stock
+- Expert doll starts with 1 bomb and gains one per death, up to 6
 - The live hit counter goes past 9999, up to 99999 (MAX and records still stop at 9999)
 - Stage tally item counts now go up to 9999 (was 999), with the full bonus
 - During hyper, each shot is tripled on top of the repeating volleys

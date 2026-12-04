@@ -16,8 +16,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
-BUILD = 12
-DATE = "2026.12.04"     # set when a build is made; shown on boot screen and in .mra
+BUILD = 15
+DATE = "2026.12.05"     # set when a build is made; shown on boot screen and in .mra
 
 # ---- tuning -------------------------------------------------------------
 DRAIN = 3        # hit gauge drains this many times slower
@@ -523,12 +523,52 @@ def make_patches():
         old = d4 + H("6100") + W(0x183A28 - (site + 6))
         put(site, old, jsr(draw) + H("4e71"), f"{i + 1}P counter draw hook")
 
-    # item values use the count: hold them at 9999 past that
+    # --- bee score: hit count x 1000 with the full five-digit count ---------
+    # d5 holds the low four digits; the fifth is passed in a scratch word.
+    # The original treats counts from 8000 up as negative and pays x1.
+    SCRATCH = L(0x81F910)
     for i, (site, cnt) in enumerate(((0x17E410, 0x81B37E), (0x17E38A, 0x81B3A8))):
-        capped = routine([H("3a39") + L(cnt), H("4a79") + L(HIT_HI[i]), ("br", 0x67, "r"),
-                          H("3a3c9999"), ("label", "r"), H("4a45"), H("4e75")],
-                         f"{i + 1}P item count cap")
-        put(site, H("3a39") + L(cnt), jsr(capped), f"{i + 1}P item count hook")
+        grab = routine([H("33f9") + L(HIT_HI[i]) + SCRATCH, H("3a39") + L(cnt), H("4e75")],
+                       f"{i + 1}P bee count")
+        put(site, H("3a39") + L(cnt), jsr(grab), f"{i + 1}P bee count hook")
+    cur = 0x12D4A0
+
+    def jmp(addr):
+        return H("4ef9") + L(addr)
+
+    score = routine([
+        H("426e0020"),                                    # no fifth digit yet
+        H("4a44"), ("br", 0x67, "one"),
+        H("3439") + SCRATCH,
+        H("08390001") + L(0x813058), ("br", 0x67, "have"), H("7400"),
+        ("label", "have"), H("4a42"), ("br", 0x66, "big"),
+        H("4a45"), ("br", 0x67, "one"),
+        H("3d45001e"), jmp(0x17E4D6),
+        ("label", "big"),
+        H("3d45001e"), H("3d420020"), H("002e005a0020"),  # tag 5A0n
+        H("2f00"), H("e188e188"), H("1216"), H("5342"),   # value x 10000
+        ("label", "add"), H("48e7e000"), jsr(0x184596), H("4cdf0007"),
+        H("51ca") + W(-16),
+        H("201f"), jmp(0x17E4D6),
+        ("label", "one"), jmp(0x17E4F6)], "bee: full count score")
+    put(0x17E4C8, H("4a44672a" "4a456726" "6b24" "3d45001e"),
+        jmp(score) + H("4e71") * 4, "bee: score hook")
+    popup = routine([
+        H("302e001e"), H("7c00"),
+        H("342e0020"), H("0c2a005a") if False else H("e04a"), H("0c02005a"), ("br", 0x66, "out"),
+        H("48e7d000"),
+        H("342e0020"), H("024200ff"), H("c4fc0024"), H("068200000000") if False else H("0682001e7ffc"),
+        H("0641fe00"), H("383c001d"), jsr(0x13EBF2),
+        H("4cdf000b"),
+        H("06410200"), H("7c01"),
+        ("label", "out"), H("4e75")], "bee: fifth pop-up digit")
+    put(0x17FA8A, H("302e001e7c00"), jsr(popup), "bee: pop-up hook")
+    assert cur <= 0x12D600
+
+    # --- hidden bees appear uncovered as soon as they are on screen ---------
+    # skip the wait for the laser: go straight to the uncover path (no score)
+    for site, uncover in ((0x174FF4, 0x17508E), (0x175178, 0x1751B0)):
+        put(site, H("1b7c00010016"), H("4ef9") + L(uncover), "bees start uncovered")
 
     # --- chain bullet cancel on enemy destruction ---------------------------
     CODE = 0x12B100
@@ -584,6 +624,33 @@ def make_patches():
         code[at:at + 2] = W(labels[name] - at)
     blank(CODE, bytes(code), "bullet cancel routine")
     put(0x1845CC, H("3439") + L(0x812FFC), jsr(CODE), "bullet cancel: hook scoring")
+    # --- extend every 10,000,000, at most 5 lives in stock ------------------
+    # score thresholds are BCD score / 10; bit 31 of a step means "repeat"
+    for n, (first, step) in enumerate(((0x01000000, 0x02000000), (0x05000000, 0x05000000),
+                                       (0x00500000, 0x01500000))):
+        put(0x186750 + n * 4, L(first), L(0x01000000), "extend: first score")
+        put(0x186760 + n * 4, L(step), L(0x81000000), "extend: repeat step")
+    # stock limit 20 -> 5; the next threshold advances even when full
+    put(0x1827BC, H("0c530014" "671e" "5253" "61002b66"),
+        H("61002b6e" "0c530005" "641a" "5253"), "extend: stock limit")
+    for a, field in ((0x152A12, 0x813022), (0x152A58, 0x813024),
+                     (0x15236A, 0x813022), (0x152382, 0x813024)):
+        put(a, H("0c790014") + L(field), H("0c790005") + L(field), "life stock limit 5")
+    # title screen and service menu text
+    texts = (("1ST 10000000PTS", "2ND 30000000PTS"), ("1ST  50000000PTS", "2ND 100000000PTS"),
+             ("1ST  5000000PTS", "2ND 20000000PTS"))
+    for n, pair in enumerate(texts):
+        for k, old in enumerate(pair):
+            new = "" if k else "EVERY 10000000PTS"
+            at = n * 2 + k
+            put(0x15AEFE + at * 0x20, old.ljust(22).encode(), new.ljust(22).encode(), "title extend text")
+            put(0x157D0A + at * 0x20, old.ljust(31).encode(), new.ljust(31).encode(), "menu extend text")
+
+    # --- expert doll: bomb stock grows 1 -> 6, one per death ----------------
+    excy = 0x12D700
+    blank(excy, H("1a305000" "da05" "0c050002" "6602" "7a06" "4e75"), "expert doll bomb limit")
+    put(0x1494A2, H("1a305000" "da05"), jsr(excy), "expert doll bomb limit hook")
+
     return out
 
 

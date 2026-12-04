@@ -6,6 +6,24 @@ This file is **append-only**. Never rewrite or reorder past entries — add new 
 
 > **Path convention:** all paths below are repo-relative, written `[repo]\...`. Never substitute a drive letter or absolute machine path. See [Path Conventions](dev_notes.md#path-conventions-repo-relative-paths-only).
 
+## Build 15 — 2026-12-05
+
+- **Bees start uncovered.** The two hidden-bee objects (`174FB8`, `175134`) jump from their on-screen check (`174FF4`, `175178`) to their uncover path (`17508E`, `1751B0`), skipping the `1845CC` scoring call made on uncovering.
+- **Tested in MAME** (attract demo): bee items spawn earlier than before and two were collected; the sprite was confirmed by moving one item to mid-screen. **Not tested:** the `175134` variant specifically, later stages, perfect bonus, player 2, MiSTer.
+
+## Build 14 — 2026-12-05
+
+- **Bee score with the full count.** The game treats a BCD count of 8000 or more as negative and pays x1 (`17E4D0`), so Build 12's 9999 cap also paid x1. The cap is replaced: the hooks at `17E410`/`17E38A` pass the fifth digit in `81F910`, `17E4C8` jumps to a stub at `12D4A0` that adds value x 10000 per unit, and the pop-up (`17FA8A`) draws the extra digit from item field `+$20`.
+- **Tested in MAME** (attract demo, fifth digit forced to 1): two pickups added about 10.18 million each; pop-up shows the extra digit, partly hidden by the ship in the captures. **Not tested:** player 2, counts 8000-9999, MiSTer.
+- **Bomb cap report:** expert doll seemed capped at 2; the user then saw 3 after two deaths on MiSTer. MAME reaches 6, icons included. No change made.
+
+## Build 13 — 2026-12-05
+
+- **Extends.** Score tables `186750` (first) and `186760` (step, bit 31 = repeat) set to every 10,000,000 for all three extend settings. Stock limit 20 to 5 (`1827BC`, `152A12`, `152A58`, `15236A`, `152382`). At the score extend the next threshold now advances even when the stock is full, so missed extends are not banked.
+- **Text.** Title (`15AEF8`..) and service menu (`157D0A`..) lines now read `EVERY 10000000PTS`.
+- **Expert doll bombs.** Bomb maximum (`81037F`) grows per death up to twice the start value from the table at `154404`; the expert doll's start of 1 now allows 6 (stub at `12D700`).
+- **Tested in MAME** (1P, score and lives poked): extends at 10M and, with a full stock, no extra life; bombs 1 to 6 over deaths; title text. **Not tested:** player 2, other dolls, other extend settings, the service menu, MiSTer.
+
 ## Build 12 — 2026-12-04
 
 - **Fifth hit digit** in `81F900`/`81F902` (previous count at `81F908`/`81F90A`). A per-frame watcher in the shot loop dispatcher carries, borrows and clears it; the count-down may now borrow through 0000. Code at `12D280`; the resume stubs moved to `12D600`.
