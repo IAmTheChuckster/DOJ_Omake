@@ -1,6 +1,6 @@
 # DOJ Omake
 
-A gameplay patch template for arcade games.<br>
+A gameplay patch template for <br>
 This repository holds only source, tools and notes. **No ROM data is included**; you patch your own legally owned dump.
 
 ## About
