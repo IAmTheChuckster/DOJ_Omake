@@ -18,7 +18,7 @@ I did all the testing and planning.
 - Hyper items now drop during boss battles instead of going straight into stock
 - During hyper, rapid-fire shots (not the laser) turn enemy bullets into stars; each gives +1 hit and fills the hyper gauge a little
 - Bullet cancels: a destroyed enemy turns bullets within 24 px into stars, and each cancelled bullet also cancels bullets within 10 px
-- Boot screen: unofficial-project disclaimer, with a `2026.12.04.BUILD 1` footer
+- Boot screen: unofficial-project disclaimer, with a `2026.12.04.BUILD n` footer
 - Title screen: `SALE BY AMI` is now `NOT FOR SALE`
 - Hit gauge drains 3x slower
 - When the gauge empties the hit count counts down (about 10 per second) and the next kill resumes from there
